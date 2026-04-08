@@ -1,6 +1,4 @@
-# syntax=docker/dockerfile:1.7
-
-FROM node:22-slim AS base
+FROM node:24-slim AS base
 ENV PNPM_HOME=/usr/local/share/pnpm
 ENV PATH=${PNPM_HOME}:${PATH}
 RUN corepack enable pnpm && apt-get update && apt-get install -y git openssh-client && rm -rf /var/lib/apt/lists/*
@@ -12,6 +10,11 @@ RUN --mount=type=cache,id=pnpm-store,target=/root/.pnpm-store \
     pnpm install --frozen-lockfile --ignore-scripts
 
 COPY . .
+
+# 修复所有 .sh 文件的换行符（CRLF -> LF）
+RUN find . -name "*.sh" -exec sed -i 's/\r$//' {} \; && \
+    chmod +x scripts/*.sh
+
 RUN chmod +x scripts/docker-entrypoint.sh
 RUN --mount=type=cache,id=pnpm-store,target=/root/.pnpm-store \
     pnpm build && pnpm prune --prod --ignore-scripts

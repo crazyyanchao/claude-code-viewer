@@ -2,9 +2,17 @@ import { CommandExecutor } from "@effect/platform";
 import { NodeContext } from "@effect/platform-node";
 import { it } from "@effect/vitest";
 import { Effect, Layer } from "effect";
-import { describe, expect } from "vitest";
+import { describe, expect, vi } from "vitest";
 import { testPlatformLayer } from "../../../../testing/layers/testPlatformLayer.ts";
 import * as ClaudeCode from "./ClaudeCode.ts";
+
+const { mockAgentSdkQuery } = vi.hoisted(() => ({
+  mockAgentSdkQuery: vi.fn(),
+}));
+
+vi.mock("@anthropic-ai/claude-agent-sdk", () => ({
+  query: mockAgentSdkQuery,
+}));
 
 describe("ClaudeCode.claudeCodePathPriority", () => {
   describe("should return 0 for npx cache paths (lowest priority)", () => {
@@ -235,6 +243,71 @@ describe("ClaudeCode.Config", () => {
           major: 2,
           minor: 0,
           patch: 30,
+        });
+      }).pipe(Effect.provide(testPlatformLayer())),
+    );
+  });
+});
+
+describe("ClaudeCode.query", () => {
+  describe("environment variables", () => {
+    it.live("sets CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS by default", () =>
+      Effect.gen(function* () {
+        mockAgentSdkQuery.mockReset();
+        mockAgentSdkQuery.mockReturnValue("ok");
+
+        const CommandExecutorTest = Layer.effect(
+          CommandExecutor.CommandExecutor,
+          Effect.map(CommandExecutor.CommandExecutor, (realExecutor) => ({
+            ...realExecutor,
+            string: (() => {
+              const responses = ["/usr/local/bin/claude", "1.0.125 (Claude Code)\n"];
+              return () => Effect.succeed(responses.shift() ?? "");
+            })(),
+          })),
+        ).pipe(Layer.provide(NodeContext.layer));
+
+        const result = yield* ClaudeCode.query("hello", {}).pipe(Effect.provide(CommandExecutorTest));
+
+        expect(result).toBe("ok");
+        expect(mockAgentSdkQuery).toHaveBeenCalledTimes(1);
+        const [firstCall] = mockAgentSdkQuery.mock.calls;
+        const queryInput = firstCall?.[0];
+        expect(queryInput?.options?.env).toEqual({
+          CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS: "1",
+        });
+      }).pipe(Effect.provide(testPlatformLayer())),
+    );
+
+    it.live("allows explicit env value to override the default", () =>
+      Effect.gen(function* () {
+        mockAgentSdkQuery.mockReset();
+        mockAgentSdkQuery.mockReturnValue("ok");
+
+        const CommandExecutorTest = Layer.effect(
+          CommandExecutor.CommandExecutor,
+          Effect.map(CommandExecutor.CommandExecutor, (realExecutor) => ({
+            ...realExecutor,
+            string: (() => {
+              const responses = ["/usr/local/bin/claude", "1.0.125 (Claude Code)\n"];
+              return () => Effect.succeed(responses.shift() ?? "");
+            })(),
+          })),
+        ).pipe(Layer.provide(NodeContext.layer));
+
+        yield* ClaudeCode.query("hello", {
+          env: {
+            CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS: "0",
+            CUSTOM_FLAG: "on",
+          },
+        }).pipe(Effect.provide(CommandExecutorTest));
+
+        expect(mockAgentSdkQuery).toHaveBeenCalledTimes(1);
+        const [firstCall] = mockAgentSdkQuery.mock.calls;
+        const queryInput = firstCall?.[0];
+        expect(queryInput?.options?.env).toEqual({
+          CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS: "0",
+          CUSTOM_FLAG: "on",
         });
       }).pipe(Effect.provide(testPlatformLayer())),
     );

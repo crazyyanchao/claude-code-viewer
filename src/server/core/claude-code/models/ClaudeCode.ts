@@ -174,6 +174,10 @@ export const query = (prompt: AgentSdkPrompt, options: AgentSdkQueryOptions) => 
 
     const options: AgentSdkQueryOptions = {
       ...baseOptions,
+      env: {
+        CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS: "1",
+        ...(baseOptions.env ?? {}),
+      },
       ...(systemPrompt !== undefined ? { systemPrompt } : {}),
       ...(settingSources !== undefined ? { settingSources } : {}),
       pathToClaudeCodeExecutable: claudeCodeExecutablePath,

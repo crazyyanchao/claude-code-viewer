@@ -1,0 +1,12 @@
+# 所有 shell 脚本统一使用 LF 换行符
+*.sh text eol=lf
+
+# 所有 shell 脚本标记为可执行
+*.sh eol=lf
+
+# Windows 批处理文件使用 CRLF（如果需要）
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# 其他文件保持原样
+* text=auto
